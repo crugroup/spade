@@ -5,4 +5,4 @@ gunicorn==27.0.1  # https://github.com/benoitc/gunicorn
 
 # Django
 # ------------------------------------------------------------------------------
-django-anymail==15.2  # https://github.com/anymail/django-anymail
+django-anymail==15.3  # https://github.com/anymail/django-anymail
