@@ -66,9 +66,14 @@ class UserViewSet(viewsets.ModelViewSet):
 
     serializer_class = UserSerializer
     permission_classes = [permissions.DjangoModelPermissions]
-    queryset = User.objects.prefetch_related("groups", "user_permissions")
+    queryset = User.objects.prefetch_related("groups", "user_permissions").order_by("id")
     search_fields = ("first_name", "last_name", "email")
-    filterset_fields = ("first_name", "last_name", "email")
+    filterset_fields = {
+        "id": ["in"],
+        "first_name": ["exact"],
+        "last_name": ["exact"],
+        "email": ["exact"],
+    }
 
 
 class ObtainTokenView(generics.RetrieveAPIView):
