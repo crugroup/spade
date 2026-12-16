@@ -328,6 +328,17 @@ def test_latest_runs_requests_only_the_latest_run(client_for, user, provider_pro
 
 
 @pytest.mark.django_db
+def test_latest_runs_single_provider_process_keeps_request_connection(client_for, user, provider_process):
+    # One provider process takes the sequential path on the request thread; that path must not
+    # close the request's DB connection mid-transaction (ATOMIC_REQUESTS).
+    with mock.patch("spadeapp.examples.history_provider.ExampleHistoryProvider.get_runs", return_value=[]):
+        response = client_for(user).get(f"/api/v1/processes/latest_runs?ids={provider_process.id}")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert Process.objects.filter(pk=provider_process.pk).exists()
+
+
+@pytest.mark.django_db
 def test_history_endpoint_requests_full_history(client_for, user, provider_process):
     with mock.patch(
         "spadeapp.examples.history_provider.ExampleHistoryProvider.get_runs", return_value=[]
