@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.db import close_old_connections
+from django.db import connection
 from django.db.models import OuterRef, Subquery
 from spadesdk.executor import Executor
 from spadesdk.executor import Process as SDKProcess
@@ -183,7 +183,7 @@ class ProcessService:
 
         with ThreadPoolExecutor(max_workers=min(max_workers, len(provider_processes))) as pool:
             futures = {
-                pool.submit(ProcessService._get_latest_run_for_provider_process, process, request): process
+                pool.submit(ProcessService._get_latest_run_in_worker, process, request): process
                 for process in provider_processes
             }
             for future in as_completed(futures):
@@ -199,14 +199,23 @@ class ProcessService:
 
     @staticmethod
     def _get_latest_run_for_provider_process(process: Process, request) -> ProcessRun | None:
+        return ProcessService._select_representative_run(
+            list(ProcessService.get_runs(process, request, latest_only=True))
+        )
+
+    @staticmethod
+    def _get_latest_run_in_worker(process: Process, request) -> ProcessRun | None:
+        """Run the provider lookup in a pool thread, then release that thread's DB connection.
+
+        Only call this from a worker thread: closing the connection on the request thread
+        would break the request's open transaction (``ATOMIC_REQUESTS``).
+        """
         try:
-            return ProcessService._select_representative_run(
-                list(ProcessService.get_runs(process, request, latest_only=True))
-            )
+            return ProcessService._get_latest_run_for_provider_process(process, request)
         finally:
             # Worker threads get their own DB connection; release it so a burst of
             # requests cannot exhaust the database's connection limit.
-            close_old_connections()
+            connection.close()
 
     @staticmethod
     def _select_representative_run(runs: list[ProcessRun]) -> ProcessRun | None:
